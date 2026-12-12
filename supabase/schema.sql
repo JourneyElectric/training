@@ -30,6 +30,12 @@ create table if not exists public.logs (
   updated_at timestamptz not null default now()
 );
 
+-- Table access for the signed-in coach only (needed when "Grant API access to new tables" is off).
+-- The athlete (anon) gets no table access at all: only the two functions below.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.athletes, public.workouts, public.logs to authenticated;
+revoke all on public.athletes, public.workouts, public.logs from anon;
+
 -- Row level security: the coach (signed in) sees only their own athletes' rows.
 -- The athlete never touches tables directly; he uses the functions below with his private code.
 alter table public.athletes enable row level security;
