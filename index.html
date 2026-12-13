@@ -647,6 +647,7 @@ async function start() {
   S.ready = true; route();
 }
 start();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
 </body>
