@@ -1,8 +1,8 @@
 {
-  "name": "Training",
-  "short_name": "Training",
+  "name": "PAIN: Get jacked or die",
+  "short_name": "PAIN",
   "display": "standalone",
-  "background_color": "#1f33e0",
+  "background_color": "#141018",
   "theme_color": "#1f33e0",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

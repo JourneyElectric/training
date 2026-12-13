@@ -1,10 +1,48 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" fill="#1f33e0"/>
-  <g transform="rotate(-30 256 256)">
-    <rect x="150" y="238" width="212" height="36" rx="10" fill="#ffffff"/>
-    <rect x="104" y="166" width="46" height="180" rx="14" fill="#ffffff"/>
-    <rect x="66" y="196" width="38" height="120" rx="12" fill="#ffffff"/>
-    <rect x="362" y="166" width="46" height="180" rx="14" fill="#ff5a36"/>
-    <rect x="408" y="196" width="38" height="120" rx="12" fill="#ff5a36"/>
+  <defs>
+    <clipPath id="b"><path d="M70 360 C40 200 150 70 270 72 C370 74 410 170 395 360 Z"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="#141018"/>
+  <g stroke="#1a0d08" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+    <!-- forearm -->
+    <path d="M340 390 L392 150 L478 168 L440 400 Z" fill="#f2b48a"/>
+    <!-- fist -->
+    <path d="M372 92 C372 60 400 48 430 50 L470 54 C492 56 500 80 496 104 L490 150 C488 170 470 178 450 175 L392 166 C374 163 366 145 368 128 Z" fill="#f2b48a"/>
+    <path d="M392 84 C400 96 420 98 432 90 M432 90 C442 100 462 102 474 94" fill="none" stroke-width="9"/>
+    <path d="M384 128 C410 136 440 138 470 132" fill="none" stroke-width="9"/>
+    <!-- upper arm / shoulder -->
+    <path d="M14 330 C14 300 40 290 70 292 L380 330 C450 340 455 450 380 455 L70 460 C35 462 14 440 14 410 Z" fill="#f2b48a"/>
+    <!-- bicep fill (no outline on its base) -->
+    <path d="M70 360 C40 200 150 70 270 72 C370 74 410 170 395 360 Z" fill="#f2b48a" stroke="none"/>
+  </g>
+  <g clip-path="url(#b)">
+    <ellipse cx="175" cy="165" rx="62" ry="36" fill="#fbd3b3" transform="rotate(-35 175 165)"/>
+    <g fill="none" stroke="#c4704c" stroke-width="8" stroke-linecap="round">
+      <path d="M110 330 C140 290 135 255 175 240 C210 228 225 265 262 255"/>
+      <path d="M300 340 C305 300 345 290 352 250"/>
+    </g>
+    <g fill="#d10f1a">
+      <path d="M0 0 H512 V112 C450 118 420 104 380 118 C330 136 300 104 250 118 C200 132 170 118 130 138 C95 156 50 150 0 160 Z"/>
+      <rect x="120" y="120" width="24" height="110" rx="12"/>
+      <rect x="182" y="105" width="30" height="200" rx="15"/>
+      <rect x="240" y="100" width="20" height="90" rx="10"/>
+      <rect x="290" y="95" width="28" height="170" rx="14"/>
+      <rect x="345" y="105" width="22" height="115" rx="11"/>
+    </g>
+    <g fill="#ff5a5f" opacity=".75">
+      <rect x="189" y="125" width="7" height="150" rx="3.5"/>
+      <rect x="297" y="120" width="7" height="115" rx="3.5"/>
+    </g>
+  </g>
+  <!-- bicep outline, top only -->
+  <path d="M72 352 C40 200 150 70 270 72 C370 74 410 170 398 340" fill="none" stroke="#1a0d08" stroke-width="14" stroke-linecap="round"/>
+  <!-- flex marks -->
+  <g stroke="#ffffff" stroke-width="12" stroke-linecap="round">
+    <path d="M110 70 L130 98"/><path d="M62 128 L94 140"/><path d="M190 22 L196 54"/>
+  </g>
+  <!-- falling drops -->
+  <g fill="#d10f1a" stroke="#1a0d08" stroke-width="8" stroke-linejoin="round">
+    <path d="M200 462 c12 18 18 28 9 38 c-10 10 -25 2 -22 -13 c2 -8 8 -17 13 -25 z"/>
+    <path d="M300 462 c9 14 14 22 7 30 c-8 8 -20 1 -17 -10 c2 -7 6 -13 10 -20 z"/>
   </g>
 </svg>

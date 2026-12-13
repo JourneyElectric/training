@@ -1,4 +1,6 @@
-# Training
+# PAIN
+
+GET JACKED OR DIE.
 
 A small coaching app: the coach plans workouts (with exercise videos), the athlete opens a private link on his phone, logs each set and leaves notes.
 
