@@ -5,7 +5,7 @@
   "background_color": "#141018",
   "theme_color": "#1f33e0",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "icons/pain-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/pain-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
   ]
 }
