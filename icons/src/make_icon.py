@@ -1,94 +1,78 @@
-# Generates icon.svg: a shaded, veiny flexed bicep with blood running down it.
-def drip(x, y, L, w):
-    r = w / 2
-    return f'<path d="M{x} {y} L{x} {y+L} a{r} {r+3} 0 1 0 {w} 0 L{x+w} {y} Z"/>'
+# Builds icon.svg from src/arm.png (the coach's photo) with blood running down the bicep.
+# Coordinates below are in the photo's own pixels (432 x 514).
+import base64, math, random
+random.seed(7)
+img = base64.b64encode(open('src/arm.png', 'rb').read()).decode()
+S = 1.08; OX = -25; OY = -22
 
-B = "M92 340 C96 222 168 116 266 108 C360 100 404 192 394 300 C390 342 372 364 350 376 L110 380 Z"
-drips = [(150,138,95,22),(232,112,205,30),(300,114,115,22),(352,130,62,16)]
-svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+def spline(pts, n=40):
+    P = [pts[0]] + pts + [pts[-1]]; out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i-1], P[i], P[i+1], P[i+2]
+        for k in range(n):
+            t = k / n; t2, t3 = t*t, t*t*t
+            out.append(tuple(0.5*((2*p1[j]) + (-p0[j]+p2[j])*t + (2*p0[j]-5*p1[j]+4*p2[j]-p3[j])*t2 + (-p0[j]+3*p1[j]-3*p2[j]+p3[j])*t3) for j in (0, 1)))
+    out.append(pts[-1]); return out
+
+def stream(pts, wmin, wmax, seed):
+    s = spline(pts); L, R = [], []
+    for i, (x, y) in enumerate(s):
+        t = i / (len(s) - 1)
+        a, b = s[max(0, i-1)], s[min(len(s)-1, i+1)]
+        dx, dy = b[0]-a[0], b[1]-a[1]; l = math.hypot(dx, dy) or 1
+        nx, ny = -dy/l, dx/l
+        w = (wmin + (wmax - wmin) * t**2.2 + 0.9*math.sin(t*17 + seed)) / 2
+        wl = w * (1 + 0.15*math.sin(t*11 + seed*2)); wr = w * (1 + 0.15*math.cos(t*9 + seed))
+        L.append((x + nx*wl, y + ny*wl)); R.append((x - nx*wr, y - ny*wr))
+    ex, ey = s[-1]; r = wmax * 0.62
+    d = 'M' + ' L'.join(f'{x:.1f} {y:.1f}' for x, y in L)
+    d += ' L' + ' L'.join(f'{x:.1f} {y:.1f}' for x, y in reversed(R)) + ' Z'
+    hi = 'M' + ' L'.join(f'{x - (x-lx)*0.55:.1f} {y - (y-ly)*0.55:.1f}' for (x, y), (lx, ly) in list(zip(s, L))[5:-6])
+    return d, hi, (ex, ey + r*0.3), r
+
+streams = [
+    ([(146, 296), (142, 318), (144, 336)], 6, 10, 1),
+    ([(163, 300), (159, 340), (163, 388), (158, 448)], 7, 15, 2),
+    ([(184, 302), (189, 352), (185, 418), (190, 474)], 9, 19, 3),
+    ([(204, 300), (209, 330), (207, 362)], 6, 12, 4),
+    ([(223, 300), (232, 340), (230, 402)], 7, 14, 5),
+    ([(240, 296), (246, 316)], 5, 9, 6),
+]
+body = hi = sh = ''
+for pts, a, b, sd in streams:
+    d, h, (ex, ey), r = stream(pts, a, b, sd)
+    bulb = f'<ellipse cx="{ex:.1f}" cy="{ey-r*0.1:.1f}" rx="{r:.1f}" ry="{r*1.2:.1f}"/>'
+    body += f'<path d="{d}"/>' + bulb; sh += f'<path d="{d}"/>' + bulb
+    hi += f'<path d="{h}"/><ellipse cx="{ex - r*0.35:.1f}" cy="{ey - r*0.45:.1f}" rx="{r*0.22:.1f}" ry="{r*0.32:.1f}"/>'
+
+wound = "M128 300 C122 266 150 238 192 236 C234 234 262 262 254 296 C250 302 245 304 239 301 C233 307 227 309 221 305 C213 311 205 310 199 305 C191 313 181 312 173 306 C165 310 157 309 151 303 C143 305 132 306 128 300 Z"
+spl = ''.join(f'<circle cx="{x}" cy="{y}" r="{r}"/>' for x, y, r in [(128,282,2.2),(124,293,1.4),(254,281,1.8),(259,290,1.2),(176,266,1.5),(210,264,1.1),(232,268,1.6)])
+
+svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" width="512" height="512">
 <defs>
-  <radialGradient id="bg" cx=".5" cy=".42" r=".75"><stop offset="0" stop-color="#3a1519"/><stop offset="1" stop-color="#0b0608"/></radialGradient>
-  <radialGradient id="bi" cx=".36" cy=".26" r=".8"><stop offset="0" stop-color="#ffe1c6"/><stop offset=".35" stop-color="#f3b48b"/><stop offset=".75" stop-color="#cd7b52"/><stop offset="1" stop-color="#9d5232"/></radialGradient>
-  <radialGradient id="de" cx=".45" cy=".3" r=".85"><stop offset="0" stop-color="#f7c39c"/><stop offset=".6" stop-color="#d58a60"/><stop offset="1" stop-color="#94492b"/></radialGradient>
-  <linearGradient id="ua" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e7a079"/><stop offset=".5" stop-color="#c97a52"/><stop offset="1" stop-color="#8a4327"/></linearGradient>
-  <linearGradient id="fa" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#a95d3b"/><stop offset=".45" stop-color="#f1b38a"/><stop offset=".8" stop-color="#d08259"/><stop offset="1" stop-color="#9a5234"/></linearGradient>
-  <linearGradient id="fi" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6c29b"/><stop offset=".6" stop-color="#d88d63"/><stop offset="1" stop-color="#a65b39"/></linearGradient>
-  <linearGradient id="bl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c3101a"/><stop offset="1" stop-color="#7a040a"/></linearGradient>
-  <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
-  <filter id="soft2" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
-  <clipPath id="cb"><path d="{B}"/></clipPath>
-  <clipPath id="cf"><path d="M338 404 C344 330 362 262 378 190 L470 174 C482 240 482 330 466 420 C456 462 400 472 360 452 Z"/></clipPath>
+  <radialGradient id="bg" cx=".5" cy=".5" r=".75"><stop offset="0" stop-color="#3b1216"/><stop offset="1" stop-color="#080405"/></radialGradient>
+  <linearGradient id="bl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6e0009"/><stop offset=".5" stop-color="#9a0c16"/><stop offset="1" stop-color="#7c040d"/></linearGradient>
+  <filter id="cut" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -12 -12 -12 0 33.6"/></filter>
+  <filter id="white" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  -12 -12 -12 0 33.6"/></filter>
+  <mask id="arm" maskUnits="userSpaceOnUse" x="0" y="0" width="432" height="514"><image width="432" height="514" href="data:image/png;base64,{img}" xlink:href="data:image/png;base64,{img}" filter="url(#white)"/></mask>
+  <filter id="blur3"><feGaussianBlur stdDeviation="3"/></filter>
+  <filter id="blur1"><feGaussianBlur stdDeviation=".8"/></filter>
 </defs>
 <rect width="512" height="512" fill="url(#bg)"/>
-<g stroke="#2a140c" stroke-width="6" stroke-linejoin="round">
-  <!-- forearm -->
-  <path d="M338 404 C344 330 362 262 378 190 L470 174 C482 240 482 330 466 420 C456 462 400 472 360 452 Z" fill="url(#fa)"/>
-  <!-- fist -->
-  <path d="M362 122 C360 86 386 64 416 62 L470 60 C496 60 506 86 500 116 L492 166 C488 186 470 194 448 190 L392 180 C372 176 362 160 362 140 Z" fill="url(#fi)"/>
-  <!-- upper arm underside -->
-  <path d="M0 300 C40 282 90 286 122 300 L362 330 C432 336 472 382 456 432 C446 470 402 482 362 478 L80 490 C40 492 0 474 0 474 Z" fill="url(#ua)"/>
-  <!-- biceps -->
-  <path d="{B}" fill="url(#bi)" stroke="none"/>
-</g>
-<!-- forearm detail -->
-<g clip-path="url(#cf)">
-  <path d="M352 420 C360 340 380 280 398 196" stroke="#7d3c22" stroke-width="10" fill="none" opacity=".45" filter="url(#soft)"/>
-  <ellipse cx="372" cy="345" rx="40" ry="70" fill="#5e2a16" opacity=".55" filter="url(#soft)"/>
-</g>
-<!-- fist detail -->
-<g fill="none" stroke="#5a2a17" stroke-linecap="round">
-  <path d="M374 98 C402 106 446 106 492 98" stroke-width="4" opacity=".7"/>
-  <path d="M370 130 C400 138 446 138 494 130" stroke-width="4" opacity=".7"/>
-  <path d="M378 158 C410 148 452 150 482 168" stroke-width="5" opacity=".8"/>
-  <path d="M392 64 C394 80 392 92 386 104 M428 62 C430 78 428 92 424 104 M464 61 C466 78 464 92 460 104" stroke-width="3" opacity=".5"/>
-  <path d="M378 80 C390 70 404 66 420 66" stroke="#ffe0c8" stroke-width="5" opacity=".6"/>
-</g>
-<!-- biceps shading and definition -->
-<g clip-path="url(#cb)">
-  <path d="M120 372 C200 340 300 342 392 330" stroke="#6e3119" stroke-width="22" fill="none" opacity=".55" filter="url(#soft)"/>
-  <path d="M206 150 C246 214 262 264 252 340" stroke="#8a4528" stroke-width="10" fill="none" opacity=".35" filter="url(#soft)"/>
-  <ellipse cx="380" cy="300" rx="30" ry="80" fill="#5e2a16" opacity=".5" filter="url(#soft)"/>
-  <ellipse cx="200" cy="175" rx="74" ry="36" fill="#fff1e4" opacity=".6" transform="rotate(-32 196 168)" filter="url(#soft)"/>
-  <!-- veins: shadow, body, highlight -->
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <g stroke="#4a1e0e" stroke-width="16" opacity=".45" transform="translate(4 5)" filter="url(#soft2)">
-      <path id="v1" d="M120 352 C168 322 190 304 226 302 C262 300 282 270 302 250 C322 230 338 204 348 168"/>
-      <path d="M226 302 C236 262 232 232 252 198"/>
-      <path d="M302 250 C326 262 346 270 376 266"/>
-      <path d="M170 322 C168 290 180 270 176 240"/>
-    </g>
-    <g stroke="#a9593a" stroke-width="13">
-      <path d="M120 352 C168 322 190 304 226 302 C262 300 282 270 302 250 C322 230 338 204 348 168"/>
-      <path d="M226 302 C236 262 232 232 252 198"/>
-      <path d="M302 250 C326 262 346 270 376 266"/>
-      <path d="M170 322 C168 290 180 270 176 240"/>
-    </g>
-    <g stroke="#ffd6b8" stroke-width="5" opacity=".75" transform="translate(-3 -3.5)" filter="url(#soft2)">
-      <path d="M120 352 C168 322 190 304 226 302 C262 300 282 270 302 250 C322 230 338 204 348 168"/>
-      <path d="M226 302 C236 262 232 232 252 198"/>
-      <path d="M302 250 C326 262 346 270 376 266"/>
-      <path d="M170 322 C168 290 180 270 176 240"/>
-    </g>
+<g transform="translate({OX:.2f} {OY}) scale({S:.5f})">
+  <image width="432" height="514" href="data:image/png;base64,{img}" xlink:href="data:image/png;base64,{img}" filter="url(#cut)"/>
+  <g mask="url(#arm)">
+  <g fill="#5a0007" opacity=".45" filter="url(#blur3)" transform="translate(1.5 2.5)">{sh}</g>
+  <path d="{wound}" fill="#7a0610" opacity=".5" filter="url(#blur3)" transform="translate(0 4)"/>
+  <g fill="url(#bl)" opacity=".94">{body}<path d="{wound}"/>{spl}</g>
+  <path d="M160 283 C170 280 178 281 188 279 C198 277 208 279 220 280 C210 283 200 284 190 284 C180 285 170 285 160 283 Z" fill="#220002"/><path d="M162 283 L181 279 L198 278 L216 280" fill="none" stroke="#5c0009" stroke-width="2" filter="url(#blur1)"/>
+  <g fill="none" stroke="#ff9d9d" stroke-width="1.4" stroke-linecap="round" opacity=".55" filter="url(#blur1)">{hi.replace('<ellipse', '<ellipse fill="#ffc4c4" stroke="none"')}</g>
+  <path d="M140 280 C160 266 206 262 244 276" fill="none" stroke="#ffb0b0" stroke-width="3" opacity=".45" filter="url(#blur1)"/>
   </g>
-  <!-- blood -->
   <g fill="url(#bl)">
-    <path d="M40 0 H470 V118 C430 128 400 108 362 120 C322 134 300 100 262 108 C226 116 204 112 174 130 C148 146 116 140 80 156 L40 160 Z"/>
-    {''.join(drip(*d) for d in drips)}
+    <path d="M190 490 c5 8 8 13 4 17 c-4 4 -11 1 -10 -6 c1 -4 3 -7 6 -11 z"/>
+    <path d="M158 462 c4 6 6 10 3 13 c-3 3 -8 1 -7 -4 c1 -3 2 -6 4 -9 z"/>
   </g>
-  <g fill="#ff8a8f" opacity=".7">
-    <path d="M157 146 h5 v80 a2.5 2.5 0 0 1 -5 0 Z"/><path d="M240 124 h6 v185 a3 3 0 0 1 -6 0 Z"/><path d="M307 124 h5 v95 a2.5 2.5 0 0 1 -5 0 Z"/>
-  </g>
-</g>
-<!-- biceps outline (top only) -->
-<path d="M94 352 C96 222 168 116 266 108 C360 100 404 192 396 300" fill="none" stroke="#2a140c" stroke-width="6" stroke-linecap="round"/>
-<!-- deltoid -->
-<path d="M0 262 C48 236 118 252 128 326 C134 384 106 440 56 470 L0 482 Z" fill="url(#de)" stroke="#2a140c" stroke-width="6" stroke-linejoin="round"/>
-<path d="M24 316 C60 316 86 342 94 386" stroke="#7a3a20" stroke-width="12" fill="none" opacity=".35" filter="url(#soft)"/>
-<ellipse cx="50" cy="284" rx="38" ry="15" fill="#ffe6d2" opacity=".45" transform="rotate(-15 60 262)" filter="url(#soft)"/>
-<!-- falling drops -->
-<g fill="url(#bl)" stroke="#2a140c" stroke-width="4">
-  <path d="M250 486 c9 13 13 20 6 27 c-7 7 -18 1 -16 -10 c2 -6 5 -11 10 -17 z"/>
-  <path d="M168 480 c7 10 10 16 5 21 c-6 6 -14 1 -12 -8 c1 -5 4 -9 7 -13 z"/>
 </g>
 </svg>'''
 open('icon.svg', 'w').write(svg)
