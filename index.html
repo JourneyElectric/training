@@ -215,7 +215,7 @@ try { if (code) localStorage.setItem('tp_code', code); else if (!wantCoach) code
 const cfg = window.TRAINING_CONFIG || {};
 const sb = (cfg.url && cfg.anonKey && window.supabase) ? window.supabase.createClient(cfg.url, cfg.anonKey) : null;
 
-const S = { mode: code ? 'athlete' : 'coach', code, w: {}, l: {}, set: { name: '', units: 'lb', dist: 'km', code: '' }, moving: null, aid: null, coachId: null, owner: false, sel: today(), ready: false, edit: null, ex: '', del: null, newCode: false, dirty: false, view: 'today', upl: {} };
+const S = { mode: code ? 'athlete' : 'coach', code, w: {}, l: {}, set: { name: '', units: 'lb', dist: 'km', code: '' }, moving: null, strava: { connected: null, acts: [], missing: false, last: 0 }, aid: null, coachId: null, owner: false, sel: today(), ready: false, edit: null, ex: '', del: null, newCode: false, dirty: false, view: 'today', upl: {} };
 
 let tt;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3200); }
@@ -231,6 +231,7 @@ async function load() {
     S.set = { ...S.set, name: data.athlete.name, units: data.athlete.units, dist: data.athlete.dist_units || 'km' };
     S.w = Object.fromEntries((data.workouts || []).map(w => [w.id, fromRow(w)]));
     S.l = Object.fromEntries((data.logs || []).map(l => [l.workout_id, l.data || {}]));
+    if (data.strava) { S.strava.connected = !!data.strava.connected; S.strava.acts = data.strava.activities || []; }
     return;
   }
   let { data: ath, error } = await sb.from('athletes').select('*').order('created_at').limit(1);
@@ -251,6 +252,8 @@ async function load() {
   if (l.error) throw l.error;
   S.w = Object.fromEntries(w.data.map(x => [x.id, fromRow(x)]));
   S.l = Object.fromEntries(l.data.map(x => [x.workout_id, x.data || {}]));
+  const sa = await sb.from('strava_activities').select('id,name,sport_type,start_local,distance_m,moving_s,elapsed_s').eq('athlete_id', a.id).order('start_local');
+  if (!sa.error) S.strava.acts = sa.data || [];
 }
 
 const pend = {}, busy = {};
@@ -350,6 +353,68 @@ function target(e) {
 }
 const athleteLink = () => location.origin + location.pathname + '?k=' + encodeURIComponent(S.set.code || '');
 
+/* ---------- Strava ---------- */
+const FN = (cfg.url || '') + '/functions/v1/strava';
+const myCode = () => S.code || S.set.code || '';
+const actDate = a => String(a.start_local).slice(0, 10);
+const actDist = a => r2((+a.distance_m || 0) / (du() === 'mi' ? 1609.344 : 1000));
+const actId = a => String(a.id).replace(/\D/g, '');
+const actLine = a => { const d = actDist(a), t = +a.moving_s || 0; return `${d} ${du()} · ${fmtT(t)}${d && t ? ' · ' + fmtT(t / d) + ' /' + du() : ''}`; };
+function usedActs() {
+  const u = new Set();
+  Object.values(S.l).forEach(l => { if (l.strava?.id) u.add(String(l.strava.id)); Object.values(l.sets || {}).forEach(arr => (arr || []).forEach(x => { if (x?.strava) u.add(String(x.strava)); })); });
+  return u;
+}
+async function syncStrava(force) {
+  if (!myCode() || (!force && Date.now() - S.strava.last < 120000)) return;
+  S.strava.last = Date.now();
+  try {
+    const r = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anonKey }, body: JSON.stringify({ code: myCode() }) });
+    if (r.status === 404) { const j = await r.json().catch(() => ({})); if (j.error !== 'unknown link') { S.strava.missing = true; render(true); } return; }
+    if (!r.ok) { if (force) toast('Could not reach Strava. Try again later.'); return; }
+    const j = await r.json();
+    S.strava.connected = !!j.connected; S.strava.acts = j.activities || []; S.strava.missing = false;
+    const n = autofill();
+    render(true);
+    if (force) toast(n ? `Synced: ${n} run${n > 1 ? 's' : ''} added from Strava.` : 'Synced with Strava.');
+  } catch (e) { if (force) toast('Could not reach Strava. Try again later.'); }
+}
+// Fill each planned run with the Strava run from the same day, once.
+function autofill() {
+  const used = usedActs(); let n = 0;
+  for (const a of S.strava.acts) {
+    const id = actId(a); if (!id || used.has(id)) continue;
+    const cands = onDate(actDate(a)).slice().sort((x, y) => (x.exercises || []).filter(isRun).length - (y.exercises || []).filter(isRun).length || (x.exercises || []).length - (y.exercises || []).length);
+    for (const w of cands) {
+      const ex = w.exercises || [], lg = logOf(w.id);
+      const runs = ex.map((e, i) => isRun(e) ? i : -1).filter(i => i >= 0);
+      const linked = lg.strava?.id || Object.values(lg.sets || {}).some(arr => (arr || []).some(x => x?.strava));
+      if (!runs.length || linked) continue;
+      const l = clone(lg); l.sets ??= {};
+      if (runs.length === 1 && setsN(ex[runs[0]]) === 1 && !(l.sets[runs[0]] || [])[0]?.d) {
+        l.sets[runs[0]] = [{ dist: String(actDist(a)), t: fmtT(+a.moving_s || 0), d: true, strava: id }];
+      } else {
+        l.strava = { id, dist: actDist(a), t: +a.moving_s || 0 };
+        runs.forEach(i => { const arr = (l.sets[i] || []).slice(); for (let j = 0; j < setsN(ex[i]); j++) arr[j] = { ...(arr[j] || {}), d: true }; l.sets[i] = arr; });
+      }
+      if (!l.done && ex.every(isRun)) { l.done = true; l.doneAt = Date.parse(a.start_local) || Date.now(); }
+      putLog(w.id, l); used.add(id); n++;
+      break;
+    }
+  }
+  return n;
+}
+function stravaPanel() {
+  if (S.strava.missing || S.strava.connected === null) return S.owner ? '<div class="panel strava"><h3 style="margin:0">Strava</h3><p class="mut">Not set up yet in Supabase.</p></div>' : '';
+  const c = S.strava.connected, n = S.strava.acts.length;
+  return `<div class="panel strava"><div class="row"><h3 style="margin:0">Strava</h3>${c ? '<span class="badge done">Connected</span>' : ''}</div>
+    ${c ? `<p class="mut">${n} run${n === 1 ? '' : 's'} from the last few weeks. New runs fill in that day's planned run automatically.</p>
+      <div class="row" style="justify-content:flex-start"><button class="btn" id="ssync">Sync now</button>${S.owner ? `<button class="btn warn" id="sdisc">${S.discon ? 'Tap again to disconnect' : 'Disconnect'}</button>` : ''}</div>`
+      : `<p class="mut">${S.owner ? 'Connect his Strava so his runs fill in automatically. He needs to be logged in to his Strava on the device you use.' : 'Connect your Strava and your runs fill in automatically.'}</p>
+      <a class="btn" href="${esc(FN + '?connect=' + encodeURIComponent(myCode()))}" style="background:#fc4c02">Connect with Strava</a>`}
+  </div>`;
+}
+
 /* ---------- header ---------- */
 function renderHead() {
   const a = (S.set.name || '').trim();
@@ -408,13 +473,14 @@ function card(w) {
       ? `<label><span class="sr">New date</span><input type="date" id="mvdate" value="${esc(w.date)}"></label><button data-mvok="${id}">Move</button><button id="mvx">Cancel</button>`
       : `<button data-move="${id}">Move to another day</button>${S.owner || w.addedBy === 'athlete' ? `<button data-edit="${id}">Edit</button>` : ''}`}</div>
     ${w.notes ? `<p class="note">${esc(w.notes)}</p>` : ''}
+    ${lg.strava?.id ? `<p class="runsum">From Strava: ${esc(actLine({ distance_m: lg.strava.dist * (du() === 'mi' ? 1609.344 : 1000), moving_s: lg.strava.t }))} · <a class="demo" style="margin:0" href="https://www.strava.com/activities/${String(lg.strava.id).replace(/\D/g, '')}" target="_blank" rel="noopener">View on Strava</a></p>` : ''}
     ${w.sample ? '<p class="tag">Starter plan. Your coach can change it.</p>' : ''}
     ${ex.map((e, i) => `<section class="ex"><div class="exh"><h3>${esc(e.name || 'Exercise')}</h3><p class="tgt">${target(e)}</p></div>
       ${e.notes ? `<p class="mut">${esc(e.notes)}</p>` : ''}
       ${mediaHtml(e.media)}
       ${okUrl(e.link) ? `<a class="demo" href="${esc(e.link)}" target="_blank" rel="noopener">Watch demo</a>` : ''}
       <div class="sets"><div class="shd" aria-hidden="true">${isRun(e) ? `<span>Rep</span><span>Distance (${esc(du())})</span><span>Time</span><span>Done</span>` : `<span>Set</span><span>Weight (${esc(S.set.units)})</span><span>Reps</span><span>Done</span>`}</div>${setRows(w, i, e, lg)}</div>
-      ${isRun(e) && runSum(lg.sets?.[i]) ? `<p class="runsum">${esc(runSum(lg.sets?.[i]))}</p>` : ''}</section>`).join('')}
+      ${isRun(e) && runSum(lg.sets?.[i]) ? `<p class="runsum">${esc(runSum(lg.sets?.[i]))}${(lg.sets?.[i] || []).some(x => x?.strava) ? ' · from Strava' : ''}</p>` : ''}</section>`).join('')}
     <div class="fin">
       <h3>How did it feel?</h3>
       <div class="feel">${FEEL.map((f, k) => `<button data-feel="${k + 1}" data-w="${id}" aria-pressed="${lg.feel === k + 1}">${f}</button>`).join('')}</div>
@@ -433,6 +499,8 @@ function renderToday() {
     const nx = wl().find(w => w.date > S.sel);
     h += `<div class="empty"><h3>Rest day</h3><p>Recover, eat well, get some sleep.</p>${nx ? `<button class="link" data-day="${nx.date}">Next up: ${esc(nx.title || 'Workout')}, ${esc(fmt(nx.date))}</button>` : (S.owner ? '<a href="#coach">Plan a workout</a>' : '<p>No workouts planned yet.</p>')}</div>`;
   } else h += ws.map(card).join('');
+  const used = usedActs();
+  h += S.strava.acts.filter(a => actDate(a) === S.sel && !used.has(actId(a))).map(a => `<article class="wo"><div class="wohead"><div><h2>${esc(a.name || 'Run')}<span class="pill" style="background:#fc4c02">Strava</span></h2><p class="mut">${esc(actLine(a))}</p></div></div><a class="demo" href="https://www.strava.com/activities/${actId(a)}" target="_blank" rel="noopener">View on Strava</a></article>`).join('');
   $('#v-today').innerHTML = h;
 }
 
@@ -453,6 +521,7 @@ function renderProgress() {
   const wk = all.filter(w => w.date >= m && w.date <= add(m, 6));
   let km = 0;
   wk.forEach(w => (w.exercises || []).forEach((e, i) => { if (isRun(e)) (S.l[w.id]?.sets?.[i] || []).forEach(s => { if (s?.d && isNum(s.dist)) km += parseFloat(s.dist); }); }));
+  { const used = usedActs(); S.strava.acts.forEach(a => { const d = actDate(a); if (d >= m && d <= add(m, 6) && !used.has(actId(a))) km += actDist(a); }); }
   const feels = done.map(w => S.l[w.id].feel).filter(Boolean);
   const avg = feels.length ? FEEL[Math.round(feels.reduce((a, b) => a + b, 0) / feels.length) - 1] : '—';
   const names = Object.keys(series()).sort();
@@ -461,6 +530,7 @@ function renderProgress() {
   const hist = done.slice().reverse().slice(0, 12);
   $('#v-progress').innerHTML = `
     <h2 class="big" style="margin-bottom:8px">Progress</h2>
+    ${stravaPanel()}
     <div class="stats">
       <div><b>${done.length}</b><span>workouts completed</span></div>
       <div><b>${wk.filter(w => S.l[w.id]?.done).length}/${wk.length}</b><span>done this week</span></div>
@@ -550,6 +620,7 @@ function renderCoach() {
       <div class="share"><b>Link for ${esc(nm)}</b><code id="alink">${esc(athleteLink())}</code>
         <div class="row" style="justify-content:flex-start"><button class="btn" id="copyl">Copy link</button><a class="btn ghost" href="${esc(athleteLink())}" target="_blank" rel="noopener">Open his view</a><button class="btn warn" id="newcode">${S.newCode ? 'Tap again: old link stops working' : 'Make a new link'}</button></div>
         <ol><li>Text him the link.</li><li>iPhone: open it in Safari, tap Share, then Add to Home Screen.</li><li>Android: open it in Chrome, tap ⋮, then Add to Home screen.</li></ol></div>
+      ${stravaPanel()}
       <button class="btn ghost" id="copywk">Copy week of ${esc(fmt(m, {month: 'short', day: 'numeric'}))} to the next week</button>
       <h3>Upcoming</h3>${up.length ? up.map(item).join('') : '<p class="mut">Nothing planned. Start with New workout.</p>'}
       <h3>Past</h3>${past.length ? past.map(item).join('') : '<p class="mut">No past workouts yet.</p>'}
@@ -597,6 +668,14 @@ document.addEventListener('click', async ev => {
   if (d.feel) { const lg = clone(logOf(d.w)); lg.feel = lg.feel === +d.feel ? 0 : +d.feel; putLog(d.w, lg); render(); return; }
   if (d.finish) { const lg = clone(logOf(d.finish)); lg.done = true; lg.doneAt = Date.now(); putLog(d.finish, lg); render(); toast('Workout logged. Nice work.'); return; }
   if (d.undo) { const lg = clone(logOf(d.undo)); lg.done = false; lg.doneAt = null; putLog(d.undo, lg); render(); return; }
+  if (t.id === 'ssync') { t.disabled = true; t.textContent = 'Syncing…'; await syncStrava(true); render(); return; }
+  if (t.id === 'sdisc' && S.owner) {
+    if (!S.discon) { S.discon = true; render(); return; }
+    S.discon = false;
+    try { await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: cfg.anonKey }, body: JSON.stringify({ code: myCode(), action: 'disconnect' }) }); S.strava.connected = false; S.strava.acts = []; toast('Strava disconnected.'); }
+    catch (e) { toast('Could not disconnect. Try again.'); }
+    render(); return;
+  }
   if (d.move) { S.moving = d.move; render(); return; }
   if (t.id === 'mvx') { S.moving = null; render(); return; }
   if (d.mvok) { const nd = $('#mvdate')?.value || ''; if (!/^\d{4}-\d{2}-\d{2}$/.test(nd)) { toast('Pick a date.'); return; } moveWorkout(d.mvok, nd); S.moving = null; S.sel = nd; render(); toast('Moved to ' + fmt(nd) + '.'); return; }
@@ -689,6 +768,7 @@ document.addEventListener('submit', async ev => {
 async function refresh() {
   if (!S.ready || saving() || S.edit) return;
   try { await load(); render(true); } catch (e) {}
+  syncStrava(false);
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 60000);
@@ -708,6 +788,12 @@ async function start() {
     return;
   }
   S.ready = true; route();
+  const sr = qs.get('strava');
+  if (sr) {
+    toast(sr === 'connected' ? 'Strava connected. Pulling in your runs…' : sr === 'denied' ? 'Strava was not connected.' : 'Strava connection failed. Try again.');
+    try { history.replaceState(null, '', location.pathname + (S.code ? '?k=' + encodeURIComponent(S.code) : '?coach') + location.hash); } catch (e) {}
+  }
+  syncStrava(sr === 'connected');
 }
 start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
