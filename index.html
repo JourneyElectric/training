@@ -68,6 +68,9 @@ h2.big{font-size:clamp(32px,5vw,44px)}
 .sets{margin-top:10px;display:grid;gap:6px}
 .shd,.srow{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,1fr) 56px;gap:8px;align-items:center}
 .shd{font-size:13px;color:var(--mut)}
+.unit{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:15px;color:var(--mut)}
+.unit button{min-height:40px;min-width:52px;padding:0 12px;border-radius:20px;border:1px solid var(--line);background:none;font-weight:700;color:var(--ink)}
+.unit button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 .sn{font:700 20px/1 "Barlow Condensed",sans-serif;text-align:center;color:var(--mut)}
 .srow input{width:100%;height:46px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:17px;font-weight:600}
 .srow.on input{border-color:transparent;background:var(--soft)}
@@ -223,6 +226,12 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 /* ---------- data layer ---------- */
 const fromRow = w => ({ title: w.title, date: String(w.date).slice(0, 10), notes: w.notes || '', exercises: w.exercises || [], sample: !!w.sample, order: w.ord || 0, addedBy: w.added_by || 'coach', movedFrom: w.moved_from ? String(w.moved_from).slice(0, 10) : null });
 const du = () => S.set.dist || 'km';
+// Weight units: each exercise has a planned unit (coach's choice, else the athlete default),
+// and the athlete can switch any exercise to lb or kg while logging (some machines are kg only).
+const UNITS = ['lb', 'kg'];
+const exU = e => UNITS.includes(e?.unit) ? e.unit : (S.set.units || 'lb');
+const logU = (lg, ei, e) => UNITS.includes(lg?.u?.[ei]) ? lg.u[ei] : exU(e);
+const conv = (v, from, to) => { if (!isNum(v) || from === to) return v; const x = parseFloat(v) * (to === 'kg' ? 0.45359237 : 1 / 0.45359237); return String(Math.round(x * 2) / 2); };
 
 async function load() {
   if (S.mode === 'athlete') {
@@ -347,7 +356,7 @@ function target(e) {
     return esc(t);
   }
   let t = setsN(e) + ' × ' + (e.reps || '?');
-  if (e.weight) t += ' @ ' + e.weight + (isNum(e.weight) ? ' ' + S.set.units : '');
+  if (e.weight) t += ' @ ' + e.weight + (isNum(e.weight) ? ' ' + exU(e) : '');
   if (e.rest) t += ' · rest ' + e.rest;
   return esc(t);
 }
@@ -447,7 +456,7 @@ function setRows(w, ei, ex, lg) {
       <label><span class="sr">Rep ${j + 1} time</span><input inputmode="numeric" ${at} data-k="t" value="${esc(s.t ?? '')}" placeholder="${esc(ex.time || 'mm:ss')}"></label>
       <button class="chk" ${at} aria-pressed="${!!s.d}" aria-label="Rep ${j + 1} done">✓</button></div>`; continue; }
     h += `<div class="srow${s.d ? ' on' : ''}"><span class="sn">${j + 1}</span>
-      <label><span class="sr">Set ${j + 1} weight</span><input inputmode="decimal" ${at} data-k="w" value="${esc(s.w ?? ex.weight ?? '')}" placeholder="—"></label>
+      <label><span class="sr">Set ${j + 1} weight</span><input inputmode="decimal" ${at} data-k="w" value="${esc(s.w ?? conv(ex.weight ?? '', exU(ex), logU(lg, ei, ex)))}" placeholder="—"></label>
       <label><span class="sr">Set ${j + 1} reps</span><input ${at} data-k="r" value="${esc(s.r ?? ex.reps ?? '')}" placeholder="—"></label>
       <button class="chk" ${at} aria-pressed="${!!s.d}" aria-label="Set ${j + 1} done">✓</button></div>`;
   }
@@ -479,7 +488,8 @@ function card(w) {
       ${e.notes ? `<p class="mut">${esc(e.notes)}</p>` : ''}
       ${mediaHtml(e.media)}
       ${okUrl(e.link) ? `<a class="demo" href="${esc(e.link)}" target="_blank" rel="noopener">Watch demo</a>` : ''}
-      <div class="sets"><div class="shd" aria-hidden="true">${isRun(e) ? `<span>Rep</span><span>Distance (${esc(du())})</span><span>Time</span><span>Done</span>` : `<span>Set</span><span>Weight (${esc(S.set.units)})</span><span>Reps</span><span>Done</span>`}</div>${setRows(w, i, e, lg)}</div>
+      ${isRun(e) ? '' : `<div class="unit" role="group" aria-label="${esc(e.name || 'Exercise')} weight units"><span>Weight in</span>${UNITS.map(u => `<button data-unit="${u}" data-w="${id}" data-e="${i}" aria-pressed="${logU(lg, i, e) === u}">${u}</button>`).join('')}</div>`}
+      <div class="sets"><div class="shd" aria-hidden="true">${isRun(e) ? `<span>Rep</span><span>Distance (${esc(du())})</span><span>Time</span><span>Done</span>` : `<span>Set</span><span>Weight (${esc(logU(lg, i, e))})</span><span>Reps</span><span>Done</span>`}</div>${setRows(w, i, e, lg)}</div>
       ${isRun(e) && runSum(lg.sets?.[i]) ? `<p class="runsum">${esc(runSum(lg.sets?.[i]))}${(lg.sets?.[i] || []).some(x => x?.strava) ? ' · from Strava' : ''}</p>` : ''}</section>`).join('')}
     <div class="fin">
       <h3>How did it feel?</h3>
@@ -511,7 +521,7 @@ function series() {
     const done = (S.l[w.id].sets?.[i] || []).filter(s => s?.d);
     if (isRun(e)) { const d = done.filter(s => isNum(s.dist)).reduce((a, s) => a + parseFloat(s.dist), 0); if (d && e.name) (by[e.name.trim()] ??= []).push({ d: w.date, v: r2(d), u: du() }); return; }
     const vals = done.filter(s => isNum(s.w)).map(s => parseFloat(s.w));
-    if (vals.length && e.name) (by[e.name.trim()] ??= []).push({ d: w.date, v: Math.max(...vals), u: S.set.units });
+    if (vals.length && e.name) (by[e.name.trim()] ??= []).push({ d: w.date, v: +conv(String(Math.max(...vals)), logU(S.l[w.id], i, e), S.set.units), u: S.set.units });
   }));
   return by;
 }
@@ -595,7 +605,7 @@ function editor(e) {
         <div class="kind"><button type="button" data-kind="lift" data-i="${i}" aria-pressed="${!run}">Lift</button><button type="button" data-kind="run" data-i="${i}" aria-pressed="${run}">Run</button></div>
         <div class="g">${run
           ? `${g('name', 'Name', 'w4', 'Easy run, 400 m repeats…')}${g('reps', 'Reps', '', '1', 'numeric')}${g('dist', 'Distance (' + esc(du()) + ')', '', '5', 'decimal')}${g('time', 'Or time', '', '30:00')}${g('pace', 'Pace (/' + esc(du()) + ')', '', '5:30')}${g('rest', 'Rest between', '', '90s')}`
-          : `${g('name', 'Name', 'w4', 'Goblet squat')}${g('sets', 'Sets', '', '3', 'numeric')}${g('reps', 'Reps', '', '10')}${g('weight', 'Weight (' + esc(S.set.units) + ')', '', 'blank = bodyweight', 'decimal')}${g('rest', 'Rest', '', '90s')}`}
+          : `${g('name', 'Name', 'w4', 'Goblet squat')}${g('sets', 'Sets', '', '3', 'numeric')}${g('reps', 'Reps', '', '10')}${g('weight', 'Weight', '', 'blank = bodyweight', 'decimal')}<label>Units<select data-x="${i}" data-f="unit">${UNITS.map(u => `<option value="${u}"${exU(x) === u ? ' selected' : ''}>${u}</option>`).join('')}</select></label>${g('rest', 'Rest', '', '90s')}`}
         ${g('notes', run ? 'Notes' : 'Coaching tip', 'w2', run ? 'Conversational pace' : 'Chest up, knees out')}${g('link', 'Or a video link', 'w2', 'https://youtube.com/…')}</div>
         ${S.owner ? `<div class="mrow">${mediaHtml(x.media)}
           ${S.upl[i] ? '<span class="mut">Uploading… keep this page open.</span>'
@@ -665,6 +675,7 @@ document.addEventListener('click', async ev => {
     a[j] = o;
     lg.sets[ei] = a; putLog(id, lg); render(); return;
   }
+  if (d.unit) { const lg = clone(logOf(d.w)); lg.u = { ...(lg.u || {}), [d.e]: d.unit }; putLog(d.w, lg); render(); return; }
   if (d.feel) { const lg = clone(logOf(d.w)); lg.feel = lg.feel === +d.feel ? 0 : +d.feel; putLog(d.w, lg); render(); return; }
   if (d.finish) { const lg = clone(logOf(d.finish)); lg.done = true; lg.doneAt = Date.now(); putLog(d.finish, lg); render(); toast('Workout logged. Nice work.'); return; }
   if (d.undo) { const lg = clone(logOf(d.undo)); lg.done = false; lg.doneAt = null; putLog(d.undo, lg); render(); return; }
